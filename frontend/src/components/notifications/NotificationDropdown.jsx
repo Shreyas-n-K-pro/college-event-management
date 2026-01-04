@@ -16,8 +16,15 @@ const NotificationDropdown = () => {
       setLoading(true);
       const response = await api.get('/notifications?limit=10');
       if (response.data.success) {
-        setNotifications(response.data.data.notifications || []);
-        setUnreadCount(response.data.data.unread_count || 0);
+        // Handle both possible response formats
+        const notifData = response.data.data;
+        if (Array.isArray(notifData)) {
+          setNotifications(notifData);
+          setUnreadCount(response.data.unread_count || notifData.filter(n => !n.is_read).length);
+        } else {
+          setNotifications(notifData?.notifications || notifData || []);
+          setUnreadCount(response.data.unread_count || notifData?.unread_count || 0);
+        }
       }
     } catch (error) {
       console.error('Error fetching notifications:', error);
@@ -59,20 +66,32 @@ const NotificationDropdown = () => {
     switch (type) {
       case 'event_reminder':
         return '🔔';
+      case 'registration':
+        return '✅';
       case 'registration_confirmed':
         return '✅';
+      case 'certificate_download':
+        return '📜';
+      case 'rating_submitted':
+        return '⭐';
+      case 'attendance_marked':
+        return '✓';
       case 'event_update':
         return '📝';
       case 'event_cancelled':
         return '❌';
       case 'new_feedback':
-        return '⭐';
+        return '💬';
       case 'referral_signup':
         return '👥';
       case 'reward_earned':
         return '🎁';
-      case 'collaboration_invite':
+      case 'collaborator_added':
         return '🤝';
+      case 'collaborator_removed':
+        return '👋';
+      case 'general':
+        return '📢';
       default:
         return '📢';
     }

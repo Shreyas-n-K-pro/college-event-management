@@ -96,6 +96,36 @@ const VenueCalendar = ({ venueId, onSelectSlot }) => {
   const months = ['January', 'February', 'March', 'April', 'May', 'June', 
                   'July', 'August', 'September', 'October', 'November', 'December'];
 
+  const getTimeSlots = (bookings) => {
+    if (!bookings || bookings.length === 0) {
+      return [
+        { label: 'Morning (9 AM - 12 PM)', available: true },
+        { label: 'Afternoon (12 PM - 4 PM)', available: true },
+        { label: 'Evening (4 PM - 8 PM)', available: true }
+      ];
+    }
+    
+    const slots = [
+      { label: 'Morning (9 AM - 12 PM)', available: true, start: '09:00', end: '12:00' },
+      { label: 'Afternoon (12 PM - 4 PM)', available: true, start: '12:00', end: '16:00' },
+      { label: 'Evening (4 PM - 8 PM)', available: true, start: '16:00', end: '20:00' }
+    ];
+    
+    bookings.forEach(booking => {
+      const bookingStart = booking.start_time;
+      const bookingEnd = booking.end_time;
+      
+      slots.forEach(slot => {
+        // Check if booking overlaps with slot
+        if (bookingStart < slot.end && bookingEnd > slot.start) {
+          slot.available = false;
+        }
+      });
+    });
+    
+    return slots;
+  };
+
   const getStatusStyle = (status) => {
     switch (status) {
       case 'past':

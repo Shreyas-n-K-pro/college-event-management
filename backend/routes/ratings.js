@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { promisePool } = require('../config/database');
 const { authenticate } = require('../middleware/auth');
+const { logRatingSubmitted } = require('../services/activityLogger');
 
 /**
  * GET /api/ratings/event/:eventId
@@ -69,7 +70,7 @@ router.get('/event/:eventId', async (req, res) => {
 router.get('/event/:eventId/my-rating', authenticate, async (req, res) => {
   try {
     const { eventId } = req.params;
-    const userId = req.user.id;
+    const userId = req.user.userId;
 
     const [rating] = await promisePool.query(`
       SELECT id, rating_stars, comment, created_at, updated_at
@@ -98,7 +99,7 @@ router.get('/event/:eventId/my-rating', authenticate, async (req, res) => {
 router.post('/', authenticate, async (req, res) => {
   try {
     const { eventId, ratingStars, comment } = req.body;
-    const userId = req.user.id;
+    const userId = req.user.userId;
 
     // Validate inputs
     if (!eventId || ratingStars === undefined) {
@@ -109,9 +110,9 @@ router.post('/', authenticate, async (req, res) => {
       return res.status(400).json({ error: 'Rating must be between 1 and 5' });
     }
 
-    // Verify event exists
+    // Verify event exists and get title
     const [event] = await promisePool.query(
-      'SELECT id FROM events WHERE id = ?',
+      'SELECT id, title FROM events WHERE id = ?',
       [eventId]
     );
     if (event.length === 0) {
@@ -165,6 +166,9 @@ router.post('/', authenticate, async (req, res) => {
         INSERT INTO ratings (user_id, event_id, rating_stars, comment)
         VALUES (?, ?, ?, ?)
       `, [userId, eventId, ratingStars, comment || null]);
+
+      // Log rating activity to notifications
+      await logRatingSubmitted(userId, eventId, event[0].title || 'Event', ratingStars);
 
       res.status(201).json({
         id: result.insertId,

@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { promisePool } = require('../config/database');
 const { authenticate } = require('../middleware/auth');
+const { logRegistration } = require('../services/activityLogger');
 
 /**
  * @route   POST /api/registrations
@@ -85,6 +86,9 @@ router.post('/', authenticate, async (req, res) => {
        WHERE r.id = ?`,
       [result.insertId]
     );
+
+    // Log registration activity to notifications
+    await logRegistration(req.user.userId, event_id, event.title);
 
     res.status(201).json({
       success: true,

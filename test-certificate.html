@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Certificate Test Page</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        
+        .container {
+            background: white;
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            max-width: 600px;
+            width: 100%;
+        }
+        
+        h1 {
+            color: #333;
+            margin-bottom: 30px;
+            text-align: center;
+            font-size: 28px;
+        }
+        
+        .section {
+            margin-bottom: 30px;
+            padding: 20px;
+            background: #f7f9fc;
+            border-radius: 10px;
+            border-left: 4px solid #667eea;
+        }
+        
+        .section h2 {
+            font-size: 18px;
+            color: #667eea;
+            margin-bottom: 15px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #555;
+            font-weight: 500;
+        }
+        
+        input, textarea, select {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e1e8ed;
+            border-radius: 8px;
+            font-size: 14px;
+            margin-bottom: 15px;
+            transition: border-color 0.3s;
+        }
+        
+        input:focus, textarea:focus, select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        
+        textarea {
+            resize: vertical;
+            min-height: 80px;
+        }
+        
+        .star-rating {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+        
+        .star {
+            font-size: 30px;
+            cursor: pointer;
+            color: #ddd;
+            transition: color 0.2s;
+        }
+        
+        .star.active {
+            color: #FFD700;
+        }
+        
+        .star:hover {
+            color: #FFC700;
+        }
+        
+        button {
+            width: 100%;
+            padding: 15px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.4);
+        }
+        
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        .message {
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 15px;
+            display: none;
+        }
+        
+        .message.success {
+            background: #d4edda;
+            border: 1px solid #c3e6cb;
+            color: #155724;
+        }
+        
+        .message.error {
+            background: #f8d7da;
+            border: 1px solid #f5c6cb;
+            color: #721c24;
+        }
+        
+        .info-box {
+            background: #fff3cd;
+            border: 1px solid #ffeeba;
+            color: #856404;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 20px;
+        }
+        
+        .info-box h3 {
+            margin-bottom: 10px;
+            font-size: 16px;
+        }
+        
+        .info-box ul {
+            margin-left: 20px;
+        }
+        
+        .info-box li {
+            margin-bottom: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📜 Certificate Test System</h1>
+        
+        <!-- Step 1: Submit Rating -->
+        <div class="section">
+            <h2>Step 1: Submit Event Rating</h2>
+            <label>Event ID:</label>
+            <input type="number" id="eventId" placeholder="Enter event ID">
+            
+            <label>User ID:</label>
+            <input type="number" id="userId" value="1" placeholder="Enter user ID">
+            
+            <label>Rating (1-5 stars):</label>
+            <div class="star-rating" id="starRating">
+                <span class="star" data-rating="1">★</span>
+                <span class="star" data-rating="2">★</span>
+                <span class="star" data-rating="3">★</span>
+                <span class="star" data-rating="4">★</span>
+                <span class="star" data-rating="5">★</span>
+            </div>
+            <input type="hidden" id="ratingStars" value="0">
+            
+            <label>Comment (Optional):</label>
+            <textarea id="comment" placeholder="Share your experience..."></textarea>
+            
+            <button onclick="submitRating()">Submit Rating</button>
+            <div id="ratingMessage" class="message"></div>
+        </div>
+        
+        <!-- Step 2: Download Certificate -->
+        <div class="section">
+            <h2>Step 2: Download Certificate</h2>
+            <label>Registration ID:</label>
+            <input type="number" id="registrationId" placeholder="Enter registration ID">
+            
+            <button onclick="downloadCertificate()">Download Certificate</button>
+            <div id="certMessage" class="message"></div>
+        </div>
+        
+        <!-- Instructions -->
+        <div class="info-box">
+            <h3>📋 Testing Instructions:</h3>
+            <ul>
+                <li>Run the test SQL script first to create test data</li>
+                <li>Enter the event ID from the SQL output</li>
+                <li>Submit a rating (required before certificate)</li>
+                <li>Enter the registration ID</li>
+                <li>Click "Download Certificate" to test</li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:5000/api';
+        
+        // Star rating interaction
+        const stars = document.querySelectorAll('.star');
+        const ratingInput = document.getElementById('ratingStars');
+        
+        stars.forEach(star => {
+            star.addEventListener('click', function() {
+                const rating = this.dataset.rating;
+                ratingInput.value = rating;
+                
+                stars.forEach(s => {
+                    if (s.dataset.rating <= rating) {
+                        s.classList.add('active');
+                    } else {
+                        s.classList.remove('active');
+                    }
+                });
+            });
+            
+            star.addEventListener('mouseenter', function() {
+                const rating = this.dataset.rating;
+                stars.forEach(s => {
+                    if (s.dataset.rating <= rating) {
+                        s.style.color = '#FFC700';
+                    } else {
+                        s.style.color = '#ddd';
+                    }
+                });
+            });
+        });
+        
+        document.getElementById('starRating').addEventListener('mouseleave', function() {
+            const currentRating = ratingInput.value;
+            stars.forEach(s => {
+                if (s.dataset.rating <= currentRating) {
+                    s.style.color = '#FFD700';
+                } else {
+                    s.style.color = '#ddd';
+                }
+            });
+        });
+        
+        // Submit rating
+        async function submitRating() {
+            const eventId = document.getElementById('eventId').value;
+            const ratingStars = document.getElementById('ratingStars').value;
+            const comment = document.getElementById('comment').value;
+            const messageEl = document.getElementById('ratingMessage');
+            
+            if (!eventId || !ratingStars || ratingStars == 0) {
+                showMessage(messageEl, 'Please fill all required fields and select a rating', 'error');
+                return;
+            }
+            
+            try {
+                const response = await fetch(`${API_BASE}/ratings`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        eventId: parseInt(eventId),
+                        ratingStars: parseInt(ratingStars),
+                        comment: comment || null
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    showMessage(messageEl, '✅ Rating submitted successfully! You can now download your certificate.', 'success');
+                } else {
+                    showMessage(messageEl, `❌ Error: ${data.error || data.message}`, 'error');
+                }
+            } catch (error) {
+                showMessage(messageEl, `❌ Network error: ${error.message}`, 'error');
+            }
+        }
+        
+        // Download certificate
+        async function downloadCertificate() {
+            const registrationId = document.getElementById('registrationId').value;
+            const messageEl = document.getElementById('certMessage');
+            
+            if (!registrationId) {
+                showMessage(messageEl, 'Please enter registration ID', 'error');
+                return;
+            }
+            
+            try {
+                showMessage(messageEl, '⏳ Generating certificate...', 'success');
+                
+                const response = await fetch(`${API_BASE}/certificates/${registrationId}`);
+                
+                if (response.ok) {
+                    // Download the PDF
+                    const blob = await response.blob();
+                    const url = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `certificate-${registrationId}.pdf`;
+                    document.body.appendChild(a);
+                    a.click();
+                    window.URL.revokeObjectURL(url);
+                    document.body.removeChild(a);
+                    
+                    showMessage(messageEl, '✅ Certificate downloaded successfully!', 'success');
+                } else {
+                    const data = await response.json();
+                    if (data.requires_rating) {
+                        showMessage(messageEl, '⚠️ Please submit a rating first before downloading certificate!', 'error');
+                    } else {
+                        showMessage(messageEl, `❌ Error: ${data.message}`, 'error');
+                    }
+                }
+            } catch (error) {
+                showMessage(messageEl, `❌ Network error: ${error.message}`, 'error');
+            }
+        }
+        
+        function showMessage(element, message, type) {
+            element.textContent = message;
+            element.className = `message ${type}`;
+            element.style.display = 'block';
+        }
+    </script>
+</body>
+</html>

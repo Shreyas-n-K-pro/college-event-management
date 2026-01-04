@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Calendar, MapPin, CheckCircle, Clock, XCircle, Download, Award } from 'lucide-react'
+import { Calendar, MapPin, CheckCircle, Clock, XCircle, Download, Award, Star, X } from 'lucide-react'
 import axios from 'axios'
 import toast from 'react-hot-toast'
 import { useAuth } from '../contexts/AuthContext'
@@ -12,6 +12,16 @@ const Dashboard = () => {
   const [registrations, setRegistrations] = useState([])
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState('all') // all, upcoming, past
+  
+  // Rating Modal State
+  const [showRatingModal, setShowRatingModal] = useState(false)
+  const [ratingEventId, setRatingEventId] = useState(null)
+  const [ratingEventTitle, setRatingEventTitle] = useState('')
+  const [selectedRating, setSelectedRating] = useState(0)
+  const [hoverRating, setHoverRating] = useState(0)
+  const [ratingComment, setRatingComment] = useState('')
+  const [submittingRating, setSubmittingRating] = useState(false)
+  const [downloadingCert, setDownloadingCert] = useState(null)
 
   useEffect(() => {
     if (user) {
@@ -37,9 +47,10 @@ const Dashboard = () => {
   }
 
   const downloadCertificate = async (eventId, eventTitle) => {
+    setDownloadingCert(eventId)
     try {
       const token = localStorage.getItem('token')
-      const response = await axios.get(`${API_URL}/certificates/download/${eventId}`, {
+      const response = await axios.get(`${API_URL}/certificates/event/${eventId}`, {
         headers: { Authorization: `Bearer ${token}` },
         responseType: 'blob'
       })
@@ -54,15 +65,83 @@ const Dashboard = () => {
       link.remove()
       window.URL.revokeObjectURL(url)
       
-      toast.success('Certificate downloaded!')
+      toast.success('🎉 Certificate downloaded successfully!')
     } catch (error) {
       console.error('Error downloading certificate:', error)
-      if (error.response?.status === 404) {
+      
+      // Check if it's a JSON response (requires rating)
+      if (error.response?.data instanceof Blob) {
+        const text = await error.response.data.text()
+        try {
+          const jsonData = JSON.parse(text)
+          if (jsonData.requires_rating) {
+            // Show rating modal
+            setRatingEventId(eventId)
+            setRatingEventTitle(eventTitle)
+            setShowRatingModal(true)
+            toast('⭐ Please rate the event first to get your certificate', { icon: '📝' })
+          } else {
+            toast.error(jsonData.message || 'Failed to download certificate')
+          }
+        } catch {
+          toast.error('Failed to download certificate')
+        }
+      } else if (error.response?.data?.requires_rating) {
+        setRatingEventId(eventId)
+        setRatingEventTitle(eventTitle)
+        setShowRatingModal(true)
+        toast('⭐ Please rate the event first to get your certificate', { icon: '📝' })
+      } else if (error.response?.status === 404) {
         toast.error('Certificate not available yet')
       } else {
-        toast.error('Failed to download certificate')
+        toast.error(error.response?.data?.message || 'Failed to download certificate')
       }
+    } finally {
+      setDownloadingCert(null)
     }
+  }
+
+  const submitRating = async () => {
+    if (selectedRating === 0) {
+      toast.error('Please select a rating')
+      return
+    }
+
+    setSubmittingRating(true)
+    try {
+      const token = localStorage.getItem('token')
+      await axios.post(
+        `${API_URL}/ratings`,
+        {
+          eventId: ratingEventId,
+          ratingStars: selectedRating,
+          comment: ratingComment || null
+        },
+        { headers: { Authorization: `Bearer ${token}` } }
+      )
+
+      toast.success('⭐ Rating submitted! Downloading certificate...')
+      setShowRatingModal(false)
+      setSelectedRating(0)
+      setRatingComment('')
+      
+      // Now download the certificate
+      await downloadCertificate(ratingEventId, ratingEventTitle)
+    } catch (error) {
+      console.error('Error submitting rating:', error)
+      toast.error(error.response?.data?.error || 'Failed to submit rating')
+    } finally {
+      setSubmittingRating(false)
+    }
+  }
+
+  const closeRatingModal = () => {
+    setShowRatingModal(false)
+    setSelectedRating(0)
+    setHoverRating(0)
+    setRatingComment('')
+    setRatingEventId(null)
+    setRatingEventTitle('')
   }
 
   const formatDate = (dateString) => {
@@ -253,15 +332,28 @@ const Dashboard = () => {
                     {reg.category}
                   </span>
                   
-                  {/* Certificate Download - only for past attended/registered events */}
-                  {(reg.status === 'attended' || (reg.status === 'registered' && new Date(reg.date) < new Date())) && new Date(reg.date) < new Date() && (
+                  {/* Certificate Download - only for past events */}
+                  {new Date(reg.date) < new Date() && (
                     <button
-                      onClick={() => downloadCertificate(reg.event_id, reg.title)}
-                      className="flex items-center gap-1 text-xs text-green-600 hover:text-green-700 mt-2"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        downloadCertificate(reg.event_id, reg.title)
+                      }}
+                      disabled={downloadingCert === reg.event_id}
+                      className="flex items-center gap-1 text-xs text-green-600 hover:text-green-700 mt-2 disabled:opacity-50"
                       title="Download Certificate"
                     >
-                      <Award className="w-4 h-4" />
-                      Certificate
+                      {downloadingCert === reg.event_id ? (
+                        <>
+                          <div className="w-4 h-4 border-2 border-green-600 border-t-transparent rounded-full animate-spin" />
+                          Loading...
+                        </>
+                      ) : (
+                        <>
+                          <Award className="w-4 h-4" />
+                          Get Certificate
+                        </>
+                      )}
                     </button>
                   )}
                 </div>
@@ -270,6 +362,91 @@ const Dashboard = () => {
           </div>
         )}
       </div>
+
+      {/* Rating Modal */}
+      {showRatingModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl max-w-md w-full p-6 relative">
+            <button
+              onClick={closeRatingModal}
+              className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+            >
+              <X className="w-6 h-6" />
+            </button>
+
+            <div className="text-center mb-6">
+              <div className="w-16 h-16 bg-yellow-100 dark:bg-yellow-900/30 rounded-full flex items-center justify-center mx-auto mb-4">
+                <Star className="w-8 h-8 text-yellow-500" />
+              </div>
+              <h2 className="text-2xl font-bold mb-2">Rate This Event</h2>
+              <p className="text-gray-600 dark:text-gray-400 text-sm">
+                Rate <span className="font-semibold text-primary">"{ratingEventTitle}"</span> to download your certificate
+              </p>
+            </div>
+
+            {/* Star Rating */}
+            <div className="flex justify-center gap-2 mb-6">
+              {[1, 2, 3, 4, 5].map((star) => (
+                <button
+                  key={star}
+                  type="button"
+                  onClick={() => setSelectedRating(star)}
+                  onMouseEnter={() => setHoverRating(star)}
+                  onMouseLeave={() => setHoverRating(0)}
+                  className="transition-transform hover:scale-110"
+                >
+                  <Star
+                    className={`w-10 h-10 ${
+                      star <= (hoverRating || selectedRating)
+                        ? 'text-yellow-400 fill-yellow-400'
+                        : 'text-gray-300 dark:text-gray-600'
+                    }`}
+                  />
+                </button>
+              ))}
+            </div>
+
+            <p className="text-center text-sm text-gray-500 dark:text-gray-400 mb-4">
+              {selectedRating === 0 && 'Click to rate'}
+              {selectedRating === 1 && '😞 Poor'}
+              {selectedRating === 2 && '😐 Fair'}
+              {selectedRating === 3 && '🙂 Good'}
+              {selectedRating === 4 && '😊 Very Good'}
+              {selectedRating === 5 && '🤩 Excellent!'}
+            </p>
+
+            {/* Comment */}
+            <textarea
+              value={ratingComment}
+              onChange={(e) => setRatingComment(e.target.value)}
+              placeholder="Share your experience (optional)..."
+              className="w-full p-3 border dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700 focus:ring-2 focus:ring-primary focus:border-transparent resize-none"
+              rows={3}
+              maxLength={500}
+            />
+            <p className="text-xs text-gray-400 text-right mt-1">{ratingComment.length}/500</p>
+
+            {/* Submit Button */}
+            <button
+              onClick={submitRating}
+              disabled={selectedRating === 0 || submittingRating}
+              className="w-full mt-4 py-3 bg-gradient-to-r from-primary to-accent text-white rounded-lg font-semibold hover:opacity-90 transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            >
+              {submittingRating ? (
+                <>
+                  <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  Submitting...
+                </>
+              ) : (
+                <>
+                  <Award className="w-5 h-5" />
+                  Submit & Get Certificate
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

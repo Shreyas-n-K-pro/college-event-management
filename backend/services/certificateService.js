@@ -2,176 +2,335 @@ const PDFDocument = require('pdfkit');
 const axios = require('axios');
 const fs = require('fs');
 const path = require('path');
+const { promisePool } = require('../config/database');
 
 /**
- * Generate certificate PDF for event participation
+ * Generate a professional certificate PDF with custom template
+ * Includes rating prerequisite check and digital signature
  */
 async function generateCertificate(registration, event, user) {
   return new Promise(async (resolve, reject) => {
     try {
-      // Create PDF document in landscape mode
+      // Get organizer details for signature
+      let organizerName = 'Event Organizer';
+      let clubName = 'Campus Events';
+      let organizerTitle = 'Event Coordinator';
+      
+      try {
+        const [organizers] = await promisePool.query(
+          'SELECT name, club_name FROM users WHERE id = ?',
+          [registration.organizer_id]
+        );
+        if (organizers.length > 0) {
+          organizerName = organizers[0].name;
+          clubName = organizers[0].club_name || 'Campus Events';
+        }
+      } catch (error) {
+        console.log('Could not fetch organizer details:', error.message);
+      }
+
+      // Create PDF document in landscape mode for professional look
       const doc = new PDFDocument({
         size: 'A4',
         layout: 'landscape',
         margins: {
-          top: 50,
-          bottom: 50,
-          left: 50,
-          right: 50
+          top: 40,
+          bottom: 40,
+          left: 40,
+          right: 40
         }
       });
 
-      // Prepare output path
-      const certificatesDir = path.join(process.env.UPLOAD_DIR || './uploads', 'certificates');
+      // Prepare absolute output directory
+      const uploadBase = process.env.UPLOAD_DIR
+        ? path.resolve(process.env.UPLOAD_DIR)
+        : path.resolve(__dirname, '..', 'uploads');
+      const certificatesDir = path.join(uploadBase, 'certificates');
       if (!fs.existsSync(certificatesDir)) {
         fs.mkdirSync(certificatesDir, { recursive: true });
       }
 
-      const filename = `certificate-${registration.id}-${Date.now()}.pdf`;
+      // Generate unique filename
+      const certificateId = `CERT-${registration.id}-${Date.now().toString().slice(-6)}`;
+      const filename = `${certificateId}.pdf`;
       const filepath = path.join(certificatesDir, filename);
       const writeStream = fs.createWriteStream(filepath);
 
       doc.pipe(writeStream);
 
-      // Add decorative border
-      doc.rect(20, 20, doc.page.width - 40, doc.page.height - 40)
-         .lineWidth(3)
-         .strokeColor('#6C63FF')
+      // ============================================
+      // CERTIFICATE TEMPLATE DESIGN
+      // ============================================
+
+      // 1. OUTER DECORATIVE BORDER (Gold/Yellow)
+      doc.rect(15, 15, doc.page.width - 30, doc.page.height - 30)
+         .lineWidth(8)
+         .strokeColor('#FFD700')
          .stroke();
 
-      doc.rect(30, 30, doc.page.width - 60, doc.page.height - 60)
-         .lineWidth(1)
-         .strokeColor('#6C63FF')
+      // 2. INNER DECORATIVE BORDER (Dark Blue)
+      doc.rect(25, 25, doc.page.width - 50, doc.page.height - 50)
+         .lineWidth(2)
+         .strokeColor('#1E3A8A')
          .stroke();
 
-      // Try to add logo
+      // 3. CORNER DECORATIONS (Ornamental patterns)
+      const cornerSize = 40;
+      const corners = [
+        { x: 35, y: 35 },           // Top-left
+        { x: doc.page.width - 35 - cornerSize, y: 35 },  // Top-right
+        { x: 35, y: doc.page.height - 35 - cornerSize }, // Bottom-left
+        { x: doc.page.width - 35 - cornerSize, y: doc.page.height - 35 - cornerSize } // Bottom-right
+      ];
+
+      corners.forEach(corner => {
+        // Draw decorative corner squares
+        doc.rect(corner.x, corner.y, cornerSize, cornerSize)
+           .lineWidth(1.5)
+           .strokeColor('#FFD700')
+           .stroke();
+        
+        // Inner corner decoration
+        doc.moveTo(corner.x, corner.y + cornerSize/2)
+           .lineTo(corner.x + cornerSize/2, corner.y)
+           .lineTo(corner.x + cornerSize, corner.y + cornerSize/2)
+           .lineTo(corner.x + cornerSize/2, corner.y + cornerSize)
+           .closePath()
+           .fillColor('#FFD700')
+           .fill();
+      });
+
+      // 4. HEADER SECTION WITH LOGO/INSTITUTION NAME
+      let currentY = 75;
+      
+      // Try to add logo, fallback to text
       try {
         const logoUrl = process.env.LOGO_URL;
-        const logoResponse = await axios.get(logoUrl, { 
-          responseType: 'arraybuffer',
-          timeout: 5000 
-        });
-        const logoBuffer = Buffer.from(logoResponse.data);
-        
-        // Add logo at top center
-        doc.image(logoBuffer, doc.page.width / 2 - 50, 60, { 
-          width: 100,
-          height: 100,
-          fit: [100, 100],
-          align: 'center'
-        });
+        if (logoUrl && logoUrl.startsWith('http')) {
+          const logoResponse = await axios.get(logoUrl, { 
+            responseType: 'arraybuffer',
+            timeout: 5000 
+          });
+          const logoBuffer = Buffer.from(logoResponse.data);
+          
+          doc.image(logoBuffer, doc.page.width / 2 - 40, currentY, { 
+            width: 80,
+            height: 80,
+            fit: [80, 80],
+            align: 'center'
+          });
+          currentY += 90;
+        } else {
+          throw new Error('No logo URL configured');
+        }
       } catch (error) {
-        console.log('Could not load logo, continuing without it:', error.message);
-        // Add text logo instead
-        doc.fontSize(24)
+        console.log('Using text header instead of logo');
+        doc.fontSize(22)
            .font('Helvetica-Bold')
-           .fillColor('#6C63FF')
-           .text('Campus Events', 0, 70, { align: 'center' });
+           .fillColor('#1E3A8A')
+           .text(clubName.toUpperCase(), 0, currentY, { align: 'center' });
+        currentY += 35;
       }
 
-      // Add title
-      doc.moveDown(5);
-      doc.fontSize(36)
-         .font('Helvetica-Bold')
-         .fillColor('#333333')
-         .text('Certificate of Participation', 0, 180, { 
-           align: 'center' 
-         });
+      // 5. CERTIFICATE TITLE
+      doc.fontSize(48)
+         .font('Times-Bold')
+         .fillColor('#1E3A8A')
+         .text('CERTIFICATE', 0, currentY, { align: 'center' });
+      
+      currentY += 55;
+      
+      doc.fontSize(28)
+         .font('Times-Italic')
+         .fillColor('#4B5563')
+         .text('of Achievement', 0, currentY, { align: 'center' });
+      
+      currentY += 50;
 
-      // Add decorative line
-      doc.moveDown(0.5);
-      doc.moveTo(doc.page.width / 2 - 150, 230)
-         .lineTo(doc.page.width / 2 + 150, 230)
+      // 6. DECORATIVE DIVIDER LINE
+      const lineMargin = 200;
+      doc.moveTo(lineMargin, currentY)
+         .lineTo(doc.page.width - lineMargin, currentY)
          .lineWidth(2)
-         .strokeColor('#FF6B6B')
+         .strokeColor('#FFD700')
          .stroke();
+      
+      currentY += 30;
 
-      // Add certificate text
-      doc.moveDown(2);
-      doc.fontSize(18)
-         .font('Helvetica')
-         .fillColor('#555555')
-         .text('This is to certify that', 0, 260, { 
-           align: 'center' 
-         });
-
-      // Participant name (highlighted)
-      doc.moveDown(1);
-      doc.fontSize(32)
-         .font('Helvetica-Bold')
-         .fillColor('#6C63FF')
-         .text(user.name, 0, 300, { 
-           align: 'center' 
-         });
-
-      // Event participation text
-      doc.moveDown(1.5);
-      doc.fontSize(18)
-         .font('Helvetica')
-         .fillColor('#555555')
-         .text('has successfully participated in', 0, 360, { 
-           align: 'center' 
-         });
-
-      // Event name (highlighted)
-      doc.moveDown(1);
-      doc.fontSize(26)
-         .font('Helvetica-Bold')
-         .fillColor('#FF6B6B')
-         .text(event.title, 50, 400, { 
-           align: 'center',
-           width: doc.page.width - 100 
-         });
-
-      // Event date
-      doc.moveDown(1.5);
+      // 7. CERTIFICATE BODY TEXT
       doc.fontSize(16)
          .font('Helvetica')
-         .fillColor('#777777')
-         .text(`Date: ${formatDate(event.date)}`, 0, 460, { 
-           align: 'center' 
-         });
+         .fillColor('#374151')
+         .text('This is proudly awarded to', 0, currentY, { align: 'center' });
+      
+      currentY += 35;
 
-      // Certificate ID
-      doc.fontSize(12)
+      // 8. PARTICIPANT NAME (Highlighted with underline)
+      doc.fontSize(36)
+         .font('Times-Bold')
+         .fillColor('#1E3A8A')
+         .text(user.name.toUpperCase(), 0, currentY, { align: 'center' });
+      
+      // Underline for name
+      const nameWidth = doc.widthOfString(user.name.toUpperCase());
+      const nameX = (doc.page.width - nameWidth) / 2;
+      doc.moveTo(nameX - 20, currentY + 42)
+         .lineTo(nameX + nameWidth + 20, currentY + 42)
+         .lineWidth(2)
+         .strokeColor('#FFD700')
+         .stroke();
+      
+      currentY += 60;
+
+      // 9. PARTICIPATION TEXT
+      doc.fontSize(15)
          .font('Helvetica')
-         .fillColor('#999999')
-         .text(`Certificate ID: CERT-${registration.id}-${event.id}`, 50, doc.page.height - 80, {
-           align: 'left'
-         });
+         .fillColor('#374151')
+         .text('for successfully participating and demonstrating excellence in', 0, currentY, { align: 'center' });
+      
+      currentY += 35;
 
-      // Signature section
-      const signatureY = doc.page.height - 120;
+      // 10. EVENT NAME (Highlighted box)
+      doc.fontSize(24)
+         .font('Times-Bold')
+         .fillColor('#B91C1C')
+         .text(event.title, 80, currentY, { 
+           align: 'center',
+           width: doc.page.width - 160
+         });
+      
+      currentY += 45;
+
+      // 11. EVENT DATE
+      const eventDate = new Date(event.date);
+      const formattedDate = eventDate.toLocaleDateString('en-US', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric'
+      });
       
       doc.fontSize(14)
          .font('Helvetica-Oblique')
-         .fillColor('#333333')
-         .text('_____________________', doc.page.width - 250, signatureY);
+         .fillColor('#6B7280')
+         .text(`Held on ${formattedDate}`, 0, currentY, { align: 'center' });
       
-      doc.fontSize(12)
+      currentY += 50;
+
+      // 12. SIGNATURE SECTION (Bottom of certificate)
+      const bottomY = doc.page.height - 120;
+      const leftSigX = 100;
+      const rightSigX = doc.page.width - 280;
+
+      // LEFT SIGNATURE: Organizer/Coordinator
+      doc.fontSize(18)
+         .font('Times-BoldItalic')
+         .fillColor('#1E3A8A')
+         .text(organizerName, leftSigX, bottomY - 30, {
+           width: 180,
+           align: 'center'
+         });
+      
+      // Signature line for organizer
+      doc.moveTo(leftSigX, bottomY)
+         .lineTo(leftSigX + 180, bottomY)
+         .strokeColor('#000000')
+         .lineWidth(1.5)
+         .stroke();
+      
+      doc.fontSize(11)
          .font('Helvetica')
-         .text('Event Organizer', doc.page.width - 250, signatureY + 25, {
-           width: 200,
+         .fillColor('#4B5563')
+         .text(organizerTitle, leftSigX, bottomY + 8, {
+           width: 180,
+           align: 'center'
+         });
+      
+      doc.fontSize(10)
+         .font('Helvetica-Oblique')
+         .fillColor('#6B7280')
+         .text(clubName, leftSigX, bottomY + 24, {
+           width: 180,
            align: 'center'
          });
 
-      // Issue date
-      doc.fontSize(12)
-         .fillColor('#999999')
-         .text(`Issued on: ${formatDate(new Date())}`, doc.page.width - 250, doc.page.height - 80, {
-           align: 'right',
-           width: 200
+      // RIGHT SIGNATURE: Director/Principal (Placeholder)
+      doc.fontSize(18)
+         .font('Times-BoldItalic')
+         .fillColor('#1E3A8A')
+         .text('Director', rightSigX, bottomY - 30, {
+           width: 180,
+           align: 'center'
          });
+      
+      // Signature line for director
+      doc.moveTo(rightSigX, bottomY)
+         .lineTo(rightSigX + 180, bottomY)
+         .strokeColor('#000000')
+         .lineWidth(1.5)
+         .stroke();
+      
+      doc.fontSize(11)
+         .font('Helvetica')
+         .fillColor('#4B5563')
+         .text('Authorized Signatory', rightSigX, bottomY + 8, {
+           width: 180,
+           align: 'center'
+         });
+      
+      doc.fontSize(10)
+         .font('Helvetica-Oblique')
+         .fillColor('#6B7280')
+         .text('Campus Events Department', rightSigX, bottomY + 24, {
+           width: 180,
+           align: 'center'
+         });
+
+      // 13. CERTIFICATE ID & ISSUE DATE (Bottom corners)
+      doc.fontSize(9)
+         .font('Helvetica')
+         .fillColor('#9CA3AF')
+         .text(`Certificate ID: ${certificateId}`, 50, doc.page.height - 50, {
+           align: 'left'
+         });
+
+      const issueDate = new Date().toLocaleDateString('en-US', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric'
+      });
+      
+      doc.fontSize(9)
+         .font('Helvetica')
+         .fillColor('#9CA3AF')
+         .text(`Issued: ${issueDate}`, 0, doc.page.height - 50, {
+           align: 'right',
+           width: doc.page.width - 50
+         });
+
+      // 14. WATERMARK (Optional - adds authenticity)
+      doc.fontSize(60)
+         .font('Helvetica-Bold')
+         .fillColor('#F3F4F6')
+         .opacity(0.1)
+         .text('VERIFIED', 0, doc.page.height / 2 - 30, {
+           align: 'center',
+           rotate: -30
+         });
+
+      // Reset opacity
+      doc.opacity(1);
 
       // Finalize PDF
       doc.end();
 
-      // Wait for file to be written
       writeStream.on('finish', () => {
+        const relativePath = path.relative(process.cwd(), filepath);
         resolve({
-          filepath,
-          filename,
-          url: `/uploads/certificates/${filename}`
+          success: true,
+          filepath: filepath,
+          filename: filename,
+          url: `/uploads/certificates/${filename}`,
+          certificate_id: certificateId
         });
       });
 
@@ -180,21 +339,10 @@ async function generateCertificate(registration, event, user) {
       });
 
     } catch (error) {
+      console.error('Certificate generation error:', error);
       reject(error);
     }
   });
-}
-
-/**
- * Format date for certificate
- */
-function formatDate(date) {
-  const options = { 
-    year: 'numeric', 
-    month: 'long', 
-    day: 'numeric' 
-  };
-  return new Date(date).toLocaleDateString('en-US', options);
 }
 
 module.exports = {

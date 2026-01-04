@@ -78,7 +78,7 @@ CREATE TABLE IF NOT EXISTS event_collaborators (
   id INT PRIMARY KEY AUTO_INCREMENT,
   event_id INT NOT NULL,
   user_id INT NOT NULL,
-  permission ENUM('view', 'edit', 'manage_registrations', 'full') DEFAULT 'view',
+  permission ENUM('view_only', 'full_access', 'manage_registrations') DEFAULT 'view_only',
   added_by INT NOT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE,

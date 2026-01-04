@@ -84,6 +84,7 @@ app.use('/api/certificates', require('./routes/certificates'));
 app.use('/api/profile', require('./routes/profile'));
 app.use('/api/admin', require('./routes/admin'));
 app.use('/api/venues', require('./routes/venues'));
+app.use('/api/ratings', require('./routes/ratings'));
 
 // New Enhanced Feature Routes
 app.use('/api/feedback', require('./routes/feedback'));
@@ -140,6 +141,10 @@ const startServer = async () => {
     // Seed admin user (only creates if doesn't exist)
     const { seedAdminUser } = require('./utils/seedAdmin');
     await seedAdminUser();
+
+    // Start notification scheduler
+    const notificationScheduler = require('./services/notificationScheduler');
+    notificationScheduler.start();
 
     // Start listening on all network interfaces
     app.listen(PORT, '0.0.0.0', () => {
