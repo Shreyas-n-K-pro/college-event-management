@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { promisePool } = require('../config/database');
 const { optionalAuth } = require('../middleware/auth');
+const { EVENT_STATUS } = require('../config/constants');
 
 /**
  * @route   GET /api/events
@@ -13,7 +14,7 @@ router.get('/', optionalAuth, async (req, res) => {
     const {
       category,
       search,
-      status = 'published',
+      status = EVENT_STATUS.PUBLISHED,
       featured,
       upcoming,
       page = 1,
@@ -21,6 +22,10 @@ router.get('/', optionalAuth, async (req, res) => {
       sortBy = 'date',
       order = 'ASC'
     } = req.query;
+
+    // Validate pagination params
+    const pageNum = parseInt(page) || 1;
+    const limitNum = parseInt(limit) || 12;
 
     let query = 'SELECT e.*, u.name as organizer_name, u.club_name FROM events e LEFT JOIN users u ON e.organizer_id = u.id WHERE 1=1';
     const params = [];
@@ -56,9 +61,9 @@ router.get('/', optionalAuth, async (req, res) => {
     query += ` ORDER BY e.${sortField} ${sortOrder}`;
 
     // Add pagination
-    const offset = (parseInt(page) - 1) * parseInt(limit);
+    const offset = (pageNum - 1) * limitNum;
     query += ' LIMIT ? OFFSET ?';
-    params.push(parseInt(limit), offset);
+    params.push(limitNum, offset);
 
     // Get events
     const [events] = await promisePool.query(query, params);
@@ -97,10 +102,10 @@ router.get('/', optionalAuth, async (req, res) => {
       success: true,
       data: events,
       pagination: {
-        page: parseInt(page),
-        limit: parseInt(limit),
+        page: pageNum,
+        limit: limitNum,
         total,
-        pages: Math.ceil(total / parseInt(limit))
+        pages: Math.ceil(total / limitNum)
       }
     });
   } catch (error) {
@@ -185,7 +190,7 @@ router.get('/meta/categories', async (req, res) => {
   try {
     const [categories] = await promisePool.query(
       'SELECT DISTINCT category FROM events WHERE category IS NOT NULL AND status = ? ORDER BY category',
-      ['published']
+      [EVENT_STATUS.PUBLISHED]
     );
 
     res.json({

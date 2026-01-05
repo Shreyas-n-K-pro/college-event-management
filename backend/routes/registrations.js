@@ -3,6 +3,7 @@ const router = express.Router();
 const { promisePool } = require('../config/database');
 const { authenticate } = require('../middleware/auth');
 const { logRegistration } = require('../services/activityLogger');
+const { EVENT_STATUS, REGISTRATION_STATUS } = require('../config/constants');
 
 /**
  * @route   POST /api/registrations
@@ -10,6 +11,7 @@ const { logRegistration } = require('../services/activityLogger');
  * @access  Private
  */
 router.post('/', authenticate, async (req, res) => {
+  let connection;
   try {
     const { event_id, registration_data } = req.body;
 
@@ -20,13 +22,19 @@ router.post('/', authenticate, async (req, res) => {
       });
     }
 
+    // Get a connection for the transaction
+    connection = await promisePool.getConnection();
+    await connection.beginTransaction();
+
     // Check if event exists and is accepting registrations
-    const [events] = await promisePool.query(
-      'SELECT * FROM events WHERE id = ? AND status = ?',
-      [event_id, 'published']
+    // Use FOR UPDATE to lock the row and prevent concurrent modifications during this check
+    const [events] = await connection.query(
+      'SELECT * FROM events WHERE id = ? AND status = ? FOR UPDATE',
+      [event_id, EVENT_STATUS.PUBLISHED]
     );
 
     if (events.length === 0) {
+      await connection.rollback();
       return res.status(404).json({
         success: false,
         message: 'Event not found or not available for registration'
@@ -37,6 +45,7 @@ router.post('/', authenticate, async (req, res) => {
 
     // Check if registration deadline passed
     if (event.registration_deadline && new Date(event.registration_deadline) < new Date()) {
+      await connection.rollback();
       return res.status(400).json({
         success: false,
         message: 'Registration deadline has passed'
@@ -45,12 +54,13 @@ router.post('/', authenticate, async (req, res) => {
 
     // Check if event is full
     if (event.max_participants > 0) {
-      const [regCount] = await promisePool.query(
+      const [regCount] = await connection.query(
         'SELECT COUNT(*) as count FROM registrations WHERE event_id = ? AND status != ?',
-        [event_id, 'cancelled']
+        [event_id, REGISTRATION_STATUS.CANCELLED]
       );
 
       if (regCount[0].count >= event.max_participants) {
+        await connection.rollback();
         return res.status(400).json({
           success: false,
           message: 'Event is full'
@@ -59,12 +69,13 @@ router.post('/', authenticate, async (req, res) => {
     }
 
     // Check if already registered
-    const [existing] = await promisePool.query(
+    const [existing] = await connection.query(
       'SELECT * FROM registrations WHERE user_id = ? AND event_id = ?',
       [req.user.userId, event_id]
     );
 
     if (existing.length > 0) {
+      await connection.rollback();
       return res.status(409).json({
         success: false,
         message: 'Already registered for this event',
@@ -73,12 +84,14 @@ router.post('/', authenticate, async (req, res) => {
     }
 
     // Create registration
-    const [result] = await promisePool.query(
+    const [result] = await connection.query(
       'INSERT INTO registrations (user_id, event_id, registration_data, status) VALUES (?, ?, ?, ?)',
-      [req.user.userId, event_id, JSON.stringify(registration_data || {}), 'registered']
+      [req.user.userId, event_id, JSON.stringify(registration_data || {}), REGISTRATION_STATUS.REGISTERED]
     );
 
-    // Get created registration
+    await connection.commit();
+
+    // Get created registration (can use pool here as it's a read after commit)
     const [registrations] = await promisePool.query(
       `SELECT r.*, e.title as event_title, e.date as event_date, e.venue
        FROM registrations r
@@ -88,7 +101,12 @@ router.post('/', authenticate, async (req, res) => {
     );
 
     // Log registration activity to notifications
-    await logRegistration(req.user.userId, event_id, event.title);
+    // Using try-catch to ensure failure here doesn't affect the response
+    try {
+      await logRegistration(req.user.userId, event_id, event.title);
+    } catch (logError) {
+      console.error('Error logging registration activity:', logError);
+    }
 
     res.status(201).json({
       success: true,
@@ -96,11 +114,14 @@ router.post('/', authenticate, async (req, res) => {
       data: registrations[0]
     });
   } catch (error) {
+    if (connection) await connection.rollback();
     console.error('Error creating registration:', error);
     res.status(500).json({
       success: false,
       message: 'Server error'
     });
+  } finally {
+    if (connection) connection.release();
   }
 });
 
@@ -237,7 +258,7 @@ router.delete('/:id', authenticate, async (req, res) => {
     // Update status to cancelled
     await promisePool.query(
       'UPDATE registrations SET status = ? WHERE id = ?',
-      ['cancelled', id]
+      [REGISTRATION_STATUS.CANCELLED, id]
     );
 
     res.json({
